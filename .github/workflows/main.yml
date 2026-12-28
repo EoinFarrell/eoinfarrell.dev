@@ -1,48 +1,64 @@
 name: Build Hugo
-on: [push]
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+# GitHub Pages deployment from this repo via actions/deploy-pages. Replaces the
+# old crazy-max/ghaction-github-pages step that pushed the build into the
+# EoinFarrell/eoinfarrell.github.io repo with a PAT (secrets.GH_TOKEN, expired
+# since 2023). No PAT is needed: the deploy job authenticates with the
+# workflow's own OIDC token and the github-pages environment.
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
     steps:
-    - name: Checkout repository and submodules
-      uses: actions/checkout@v2
-      with:
-        submodules: recursive
-    - name: Hugo setup
-      uses: peaceiris/actions-hugo@v2.5.0
-      with:
-        # The Hugo version to download (if necessary) and use. Example: 0.58.2
-        #hugo-version: # optional, default is latest
-        # Download (if necessary) and use Hugo extended version. Example: true
-        extended: true
-    # Runs a single command using the runners shell
-    - name: Build
-      run: hugo --minify
-    - name: GitHub Pages
-      # You may pin to the exact commit or the version.
-      # uses: crazy-max/ghaction-github-pages@b8f8d291c97fe0edd9fb4ee73018163593418e8f
-      uses: crazy-max/ghaction-github-pages@v2.3.0
-      with:
-        # GitHub repository where assets will be deployed (default $GITHUB_REPOSITORY)
-        repo: EoinFarrell/eoinfarrell.github.io
-        # Git branch where assets will be deployed
-        target_branch: master # optional, default is gh-pages
-        # Create incremental commit instead of doing push force
-        keep_history: false
-        # Allow an empty commit to be created
-        #allow_empty_commit: # optional, default is true
-        # Build directory to deploy
-        build_dir: public
-        # The committer name and email address
-        committer: Eoin Farrell
-        # The author name and email address
-        author: Eoin Farrell
-        # Commit message
-        commit_message: Updating github pages
-        # Write the given domain name to the CNAME file
-        #fqdn: # optional
-        # Allow Jekyll to build your site
-        jekyll: false
-      env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Hugo setup
+        uses: peaceiris/actions-hugo@v3
+        with:
+          # Pinned to the Hugo the site is built with. Unpinned it installs the
+          # latest release, and the hallo theme breaks on Hugo >= 0.158
+          # (removed .Site.LanguageCode / .Site.IsServer), so every push
+          # failed to build.
+          hugo-version: '0.121.2'
+          extended: true
+      - name: Build
+        run: hugo --minify
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    name: Deploy
+    needs: build
+    # Only the default branch is published; pull requests just build.
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
