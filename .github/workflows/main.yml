@@ -13,7 +13,10 @@ jobs:
       uses: peaceiris/actions-hugo@v2.5.0
       with:
         # The Hugo version to download (if necessary) and use. Example: 0.58.2
-        #hugo-version: # optional, default is latest
+        # Pinned to the Hugo the site is built with. Unpinned it installs the
+        # latest release, and the hallo theme breaks on Hugo >= 0.158 (removed
+        # .Site.LanguageCode / .Site.IsServer), so every push has failed to build.
+        hugo-version: '0.121.2'
         # Download (if necessary) and use Hugo extended version. Example: true
         extended: true
     # Runs a single command using the runners shell
